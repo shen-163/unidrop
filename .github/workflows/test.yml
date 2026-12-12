@@ -1,0 +1,36 @@
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the optional pieces the tests use
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-cryptography p7zip-full
+      - name: Unit and end-to-end tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Loopback selftest (real HTTPS transfer)
+        run: scripts/selftest-localsend.py
+      - name: Build the tarball, 7z and bundle
+        run: packaging/build.sh
+      - name: The unpacked tarball runs
+        run: |
+          mkdir -p /tmp/unpacked
+          tar xzf dist/unidrop-*.tar.gz -C /tmp/unpacked
+          /tmp/unpacked/unidrop-*/bin/unidrop version
+          /tmp/unpacked/unidrop-*/bin/unidrop paths
+      - name: doctor reports what it can
+        run: |
+          dist/unidrop-*/bin/unidrop doctor || true

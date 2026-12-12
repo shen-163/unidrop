@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unidrop"
+version = "0.1.0"
+description = "One device list for AirDrop-family transfers on Linux"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-2.0-only" }
+classifiers = [
+  "Environment :: Console",
+  "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+]
+
+[project.optional-dependencies]
+# Only used to make the self-signed certificate and the MTA handshake; both
+# fall back to openssl or fail with a clear message when absent.
+crypto = ["cryptography>=41"]
+bluetooth = ["dbus-python>=1.2"]
+
+[project.scripts]
+unidrop = "unidrop.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/shen-163/unidrop"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+packages = ["unidrop", "unidrop.protocols"]
