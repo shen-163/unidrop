@@ -21,14 +21,20 @@ Linux 不需要这一步：内核的 mac80211 已经允许任意收发帧和换�
 
 ## 状态
 
-| 部分 | 状态 |
-|---|---|
-| LocalSend v2 | ✅ 发现 + 发送 + 接收，本机双实例端到端已验证 |
-| MTA v3 协议核心 | ✅ 帧格式 / ECDH+AES / GATT 载荷 / 收发状态机，纯协议层已测 |
-| MTA v3 的 BLE 与 Wi-Fi Direct 适配 | 🚧 进行中（BlueZ D-Bus + wpa_supplicant） |
-| AirDrop（经 OWL） | 🚧 只做发现对接 |
-| 路由层 | ✅ 设备表 + 规则转发 |
-| 分发 | ✅ `install.sh` + tar.gz + AppImage |
+诚实地说明哪些跑过、哪些只是写好了：
+
+| 部分 | 状态 | 验证到哪一步 |
+|---|---|---|
+| LocalSend v2 | ✅ **可用** | 两个实例、真实 TLS、100 KB 文件字节一致；拒绝路径返回 403 且不落盘 |
+| MTA v3 协议核心 | ✅ 已测 | 帧格式、ECDH+AES、GATT 载荷、收发对话（含跨端完整会话） |
+| MTA v3 的 BLE 侧 | ⚠️ 未实机 | BlueZ D-Bus 绑定写好了，本机适配器能探测到，但没有跑过完整握手 |
+| MTA v3 的 Wi-Fi Direct | ⚠️ 未实机 | `wpa_cli` 绑定写好了，本机 Wi-Fi 断开、`wpa_supplicant` 未连，无法验证 |
+| AirDrop（经 OWL） | 🚧 未实现 | OWL 那侧是现成的，mDNS + 8771 的 AirDrop 服务层还没写 |
+| 路由层 | ✅ 已测 | 跨协议合并设备、按协议取地址、规则中转 |
+| 分发 | ✅ **可用** | tar.gz / 7z / 自解压包 / `install.sh` 都解包实跑过 |
+
+**MTA 没有端到端跑通过**：它需要一块能开 Wi-Fi Direct 的网卡和一个开着一加互传的手机，
+这台机器上前者被 `wpa_supplicant` 的状态挡住了。协议层是完整的，接入层需要真机验证。
 
 ## 安装
 
