@@ -17,8 +17,13 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the optional pieces the tests use
         run: |
+          # `python3-cryptography` from apt belongs to the system interpreter;
+          # a setup-python interpreter does not see it, so install into the
+          # interpreter that actually runs the tests.
+          python3 -m pip install --upgrade pip
+          python3 -m pip install cryptography
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-cryptography p7zip-full
+          sudo apt-get install -y --no-install-recommends p7zip-full
       - name: Unit and end-to-end tests
         run: python3 -m unittest discover -s tests -v
       - name: Loopback selftest (real HTTPS transfer)

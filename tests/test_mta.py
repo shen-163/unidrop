@@ -11,6 +11,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from unidrop.protocols import mta                     # noqa: E402
+
+try:
+    import cryptography  # noqa: F401
+    HAVE_CRYPTO = True
+except ImportError:      # pragma: no cover - depends on the machine
+    HAVE_CRYPTO = False
+
+requires_crypto = unittest.skipUnless(
+    HAVE_CRYPTO, "cryptography is not installed (pip install cryptography)")
 from unidrop.protocols.mta_session import (          # noqa: E402
     Incoming, Outgoing, SendRequestInfo, State,
 )
@@ -77,7 +86,9 @@ class PayloadTest(unittest.TestCase):
                     json.dumps({"ssid": "s", "psk": "p", "port": port, "mac": "m"}))
 
 
+@requires_crypto
 class CryptoTest(unittest.TestCase):
+    @requires_crypto
     def test_both_sides_derive_the_same_cipher(self):
         alice, bob = mta.KeyPair(), mta.KeyPair()
         to_bob = alice.cipher_for(bob.public_b64())
@@ -85,6 +96,7 @@ class CryptoTest(unittest.TestCase):
         secret = json.dumps({"ssid": "DIRECT-1", "psk": "pw"})
         self.assertEqual(to_alice.decrypt(to_bob.encrypt(secret)), secret)
 
+    @requires_crypto
     def test_the_ciphertext_is_base64_and_changes_per_message(self):
         alice, bob = mta.KeyPair(), mta.KeyPair()
         cipher = alice.cipher_for(bob.public_b64())
@@ -95,12 +107,14 @@ class CryptoTest(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertTrue(first.isascii())
 
+    @requires_crypto
     def test_a_foreign_key_is_refused(self):
         with self.assertRaises(ValueError):
             mta.KeyPair().cipher_for("not-a-key")
         with self.assertRaises(ValueError):
             mta.KeyPair().cipher_for("")
 
+    @requires_crypto
     def test_an_rsa_key_is_not_accepted_as_p256(self):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import rsa
@@ -113,6 +127,7 @@ class CryptoTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             mta.KeyPair().cipher_for(base64.b64encode(der).decode())
 
+    @requires_crypto
     def test_a_wrong_key_length_is_refused(self):
         with self.assertRaises(ValueError):
             mta.SessionCipher(b"short")
