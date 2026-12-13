@@ -11,8 +11,8 @@ jobs:
       matrix:
         python: ['3.10', '3.12']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - name: Install the optional pieces the tests use
@@ -22,8 +22,13 @@ jobs:
           # interpreter that actually runs the tests.
           python3 -m pip install --upgrade pip
           python3 -m pip install cryptography
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends p7zip-full
+          # 7z is optional: build.sh falls back to a .run, and the packaging
+          # test skips. So a third-party apt source that 403s on this runner
+          # image (packages.microsoft.com does, and it aborts the whole
+          # `apt-get update`) must not fail the job.
+          sudo apt-get update || echo "apt update failed; continuing without it"
+          sudo apt-get install -y --no-install-recommends p7zip-full \
+            || echo "no p7zip-full; the build will write a .run instead"
       - name: Unit and end-to-end tests
         run: python3 -m unittest discover -s tests -v
       - name: Loopback selftest (real HTTPS transfer)
