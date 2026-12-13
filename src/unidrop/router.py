@@ -54,7 +54,7 @@ class Rule:
         if self.protocol not in ("*", offer.protocol):
             return False
         name = (offer.peer.name if offer.peer else "") or ""
-        return fnmatch.fnmatchcase(name.lower(), self.match.lower())
+        return name_matches(name, self.match)
 
     def as_dict(self) -> dict:
         return {"match": self.match, "protocol": self.protocol, "via": self.via,
@@ -137,7 +137,7 @@ class Router:
         the requested one so `send` dials the right transport.
         """
         for peer in self._merged.values():
-            if not fnmatch.fnmatchcase(peer.name.lower(), pattern.lower()):
+            if not name_matches(peer.name, pattern):
                 continue
             if not protocol or peer.protocol == protocol:
                 return peer
@@ -201,6 +201,23 @@ class Router:
 # --------------------------------------------------------------------------
 # Merging
 # --------------------------------------------------------------------------
+
+def name_matches(name: str, pattern: str) -> bool:
+    """Whether a device name answers to a pattern.
+
+    A pattern with `*`, `?` or `[` in it is a glob, so existing rules that say
+    `"Kitchen*"` keep working. Anything else is a substring, because that is
+    what a user types: `--to Jane` has to find "Jane's iPhone", and a rule
+    written as `Kitchen` has to match "Kitchen Phone". An empty pattern matches
+    nothing rather than everything, so a blank `--to` cannot send at random.
+    """
+    pattern = (pattern or "").strip()
+    if not pattern:
+        return False
+    if any(character in pattern for character in "*?["):
+        return fnmatch.fnmatchcase(name.lower(), pattern.lower())
+    return pattern.lower() in name.lower()
+
 
 def merge_peers(by_protocol: dict[str, list[Peer]]) -> dict[str, Peer]:
     """One entry per device, even when several protocols see it.

@@ -209,3 +209,53 @@ class RouterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CollectPeersTest(unittest.IsolatedAsyncioTestCase):
+    """`discover` must not read the device list after the router was stopped.
+
+    Regression test: `stop()` announces an empty list so a UI repaints empty.
+    The CLI used to return the callback's last value, i.e. always [].
+    """
+
+    async def test_the_snapshot_is_taken_before_stop_clears_the_list(self):
+        from unidrop import cli
+
+        class OnePhone(FakeProtocol):
+            async def start(self, on_offer, on_peers):
+                await super().start(on_offer, on_peers)
+                on_peers([Peer(key="mta11:aa", name="Kitchen Phone", protocol="mta")])
+
+        router = Router([OnePhone("mta")])
+        peers = await cli.collect_peers(router, 0.05)
+        self.assertEqual([peer.name for peer in peers], ["Kitchen Phone"])
+        self.assertEqual(router.peers(), [], "stop() should have cleared the list")
+
+
+class NameMatchingTest(unittest.TestCase):
+    """`--to` takes part of a name; rules take part of a name or a glob."""
+
+    def test_a_fragment_of_the_name_is_enough(self):
+        from unidrop.router import name_matches
+
+        self.assertTrue(name_matches("Jane's iPhone", "Jane"))
+        self.assertTrue(name_matches("Jane's iPhone", "jane's IPHONE"))
+        self.assertTrue(name_matches("Kitchen Phone", "kitchen"))
+
+    def test_a_pattern_with_a_wildcard_is_still_a_glob(self):
+        from unidrop.router import name_matches
+
+        self.assertTrue(name_matches("Jane's iPhone", "Jane*"))
+        self.assertTrue(name_matches("Kitchen Phone", "*Phone"))
+        self.assertFalse(name_matches("Kitchen Phone", "Jane*"))
+
+    def test_a_blank_pattern_matches_nothing(self):
+        from unidrop.router import name_matches
+
+        self.assertFalse(name_matches("Jane's iPhone", ""))
+        self.assertFalse(name_matches("Jane's iPhone", "   "))
+
+    def test_a_rule_can_be_written_as_a_fragment(self):
+        offer = Offer("1", Peer("airdrop:x", "Jane's iPhone", "airdrop"), [], "airdrop")
+        self.assertTrue(Rule(match="Jane").accepts(offer))
+        self.assertFalse(Rule(match="Kitchen").accepts(offer))
