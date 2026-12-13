@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """End-to-end AirDrop-adapter check: the real CLI, a fake `owly`, no radio.
 
-    scripts/selftest-airdrop.py
+    scripts/selftest-airdrop.py                     # run from the source tree
+    scripts/selftest-airdrop.py --bin dist/unidrop-*/bin/unidrop
 
 Unit tests call the adapter directly. This runs the *installed commands* the
 way a user would — `unidrop doctor`, `unidrop discover`, `unidrop send` — with a
@@ -23,8 +24,10 @@ Exit status 0 means every check passed.
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -43,10 +46,14 @@ def check(label: str, ok: bool, detail: str = "") -> None:
     print(f"  {'ok  ' if ok else 'FAIL'} {label}{': ' + detail if detail else ''}")
 
 
+#: How to invoke unidrop; `--bin` replaces this with a bundled launcher, so the
+#: shipped copy is what gets exercised in CI.
+COMMAND = [sys.executable, "-m", "unidrop.cli"]
+
+
 def run(args: list[str], env: dict, seconds: float = 90) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-m", "unidrop.cli", *args],
-                          cwd=ROOT, env=env, capture_output=True, text=True,
-                          timeout=seconds)
+    return subprocess.run([*COMMAND, *args], cwd=ROOT, env=env,
+                          capture_output=True, text=True, timeout=seconds)
 
 
 def events(log: Path, kind: str | None = None) -> list:
@@ -63,7 +70,16 @@ def events(log: Path, kind: str | None = None) -> list:
     return found
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bin", help="unidrop launcher to test instead of the source tree")
+    parsed = parser.parse_args(argv)
+    if parsed.bin:
+        COMMAND[:] = shlex.split(parsed.bin)
+        # A bundled launcher brings its own package; PYTHONPATH must not leak
+        # the checkout into it, or the test would prove the wrong file works.
+        os.environ.pop("PYTHONPATH", None)
+
     with tempfile.TemporaryDirectory(prefix="unidrop-airdrop-") as folder:
         home = Path(folder)
         binaries = home / "bin"
@@ -77,7 +93,7 @@ def main() -> int:
         env = {
             **os.environ,
             "PATH": f"{binaries}:{os.environ.get('PATH', '')}",
-            "PYTHONPATH": str(ROOT / "src"),
+            **({} if parsed.bin else {"PYTHONPATH": str(ROOT / "src")}),
             "FAKE_OWLY_LOG": str(log),
             "FAKE_OWLY_MODE": "ok",
             "XDG_CONFIG_HOME": str(home / "config"),
@@ -124,7 +140,7 @@ def main() -> int:
               f"{len(signals)} released of {len(radio)} taken: {signals}")
 
         print("without owly")
-        bare = {**env, "PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT / "src")}
+        bare = {**env, "PATH": "/usr/bin:/bin"}
         result = run(["doctor"], bare)
         check("a missing owly is a reason, not a crash",
               "github.com/t4t5/owly" in result.stdout, result.stdout.strip()[-160:])

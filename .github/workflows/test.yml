@@ -44,8 +44,6 @@ jobs:
       - name: The bundled copy drives owly too
         run: |
           # The adapter lives in the package, so a bundle that lost it would
-          # still pass `version`; this makes the shipped copy prove it.
-          tmp=$(mktemp -d)
-          printf '#!/bin/sh\ncase "$1" in\n  radio) echo "{\"event\":\"ready\"}"; sleep 5;;\n  browse) echo "{\"event\":\"receiver\",\"id\":\"abc\",\"name\":\"Test iPhone\",\"address\":\"[fe80::1%%4]:8770\"}";;\n  receive) echo "{\"event\":\"ready\"}"; sleep 5;;\nesac\n' > "$tmp/owly"
-          chmod +x "$tmp/owly"
-          PATH="$tmp:$PATH" dist/unidrop-*/bin/unidrop discover --seconds 3 | grep -q "Test iPhone"
+          # still pass `version`; this runs the whole selftest through the
+          # shipped launcher instead of the source tree.
+          scripts/selftest-airdrop.py --bin "$(ls dist/unidrop-*/bin/unidrop)"
