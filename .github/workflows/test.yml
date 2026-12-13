@@ -28,6 +28,8 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Loopback selftest (real HTTPS transfer)
         run: scripts/selftest-localsend.py
+      - name: AirDrop adapter selftest (fake owly, real CLI)
+        run: scripts/selftest-airdrop.py
       - name: Build the tarball, 7z and bundle
         run: packaging/build.sh
       - name: The unpacked tarball runs
@@ -39,3 +41,11 @@ jobs:
       - name: doctor reports what it can
         run: |
           dist/unidrop-*/bin/unidrop doctor || true
+      - name: The bundled copy drives owly too
+        run: |
+          # The adapter lives in the package, so a bundle that lost it would
+          # still pass `version`; this makes the shipped copy prove it.
+          tmp=$(mktemp -d)
+          printf '#!/bin/sh\ncase "$1" in\n  radio) echo "{\"event\":\"ready\"}"; sleep 5;;\n  browse) echo "{\"event\":\"receiver\",\"id\":\"abc\",\"name\":\"Test iPhone\",\"address\":\"[fe80::1%%4]:8770\"}";;\n  receive) echo "{\"event\":\"ready\"}"; sleep 5;;\nesac\n' > "$tmp/owly"
+          chmod +x "$tmp/owly"
+          PATH="$tmp:$PATH" dist/unidrop-*/bin/unidrop discover --seconds 3 | grep -q "Test iPhone"

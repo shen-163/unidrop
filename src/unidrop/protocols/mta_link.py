@@ -9,7 +9,7 @@ This is the wiring between three transports and one state machine:
 
 Each transport is a separate module and each has its own `available()`, so
 `doctor` can say precisely which piece is missing. Nothing here touches the
-kernel: the card is OWL's or wpa_supplicant's problem, not ours.
+kernel: the card is owly's or wpa_supplicant's problem, not ours.
 """
 
 from __future__ import annotations

@@ -17,7 +17,7 @@ from pathlib import Path
 from . import __version__, config, paths
 from .protocols.base import Offer, Peer, TransferResult
 
-PROTOCOLS = ("localsend", "mta")
+PROTOCOLS = ("localsend", "airdrop", "mta")
 
 
 def build_protocols(settings: config.Settings) -> list:
@@ -30,6 +30,13 @@ def build_protocols(settings: config.Settings) -> list:
         made.append(LocalSendProtocol(alias=settings.name, folder=settings.folder,
                                       port=settings.localsend_port,
                                       on_log=lambda line: logging.info("%s", line)))
+    if "airdrop" in enabled:
+        from .protocols.owly import OwlyProtocol
+
+        made.append(OwlyProtocol(alias=settings.name, folder=settings.folder,
+                                 binary=settings.owly_binary,
+                                 interface=settings.awdl_interface,
+                                 on_log=lambda line: logging.info("%s", line)))
     if "mta" in enabled:
         from .protocols.mta_link import MtaProtocol
 
@@ -58,9 +65,14 @@ def doctor(args: argparse.Namespace) -> int:
     lines = [f"unidrop {__version__} — install kind: {layout.kind} ({layout.root})", ""]
     from .protocols.localsend import LocalSendProtocol
     from .protocols.mta_link import MtaProtocol
+    from .protocols.owly import OwlyProtocol
 
     checks = [
         ("LocalSend v2", LocalSendProtocol(alias=settings.name)),
+        ("AirDrop (owly)", OwlyProtocol(alias=settings.name,
+                                        folder=settings.folder,
+                                        binary=settings.owly_binary,
+                                        interface=settings.awdl_interface)),
         ("MTA v3", MtaProtocol(alias=settings.name)),
     ]
     ok_all = True
@@ -79,23 +91,25 @@ def doctor(args: argparse.Namespace) -> int:
 # discover
 # --------------------------------------------------------------------------
 
-async def _discover(settings: config.Settings, seconds: float) -> list[Peer]:
-    seen: list[Peer] = []
-    done = asyncio.Event()
+async def collect_peers(router, seconds: float) -> list[Peer]:
+    """Run the router for `seconds` and return the devices it saw.
 
-    def on_peers(peers: list[Peer]) -> None:
-        nonlocal seen
-        seen = peers
-
-    router = build_router(settings, on_peers=on_peers)
+    The snapshot is taken *before* `stop()`. Stopping announces an empty list
+    on purpose, so a caller that read the callback's last value afterwards
+    would always get nothing — which is exactly the bug this function exists
+    to keep out of `discover`.
+    """
     await router.start()
     try:
-        await asyncio.wait_for(done.wait(), timeout=seconds)
-    except asyncio.TimeoutError:
-        pass
+        await asyncio.sleep(seconds)
     finally:
+        peers = router.peers()
         await router.stop()
-    return seen
+    return peers
+
+
+async def _discover(settings: config.Settings, seconds: float) -> list[Peer]:
+    return await collect_peers(build_router(settings), seconds)
 
 
 def discover(args: argparse.Namespace) -> int:

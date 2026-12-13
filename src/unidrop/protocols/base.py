@@ -4,6 +4,10 @@
 The point of this file is that the router never learns a protocol's name.
 It sees peers, and it asks the protocol that owns a peer to send to it. Adding
 LocalSend, MTA or AirDrop means writing one of these, not editing the router.
+
+A protocol here is often an *adapter*, not an implementation: `owly.py` drives
+owly's CLI and `mta_link.py` drives BlueZ and wpa_supplicant, because the radio
+work belongs to whoever already did it (docs/BACKENDS.md).
 """
 
 from __future__ import annotations

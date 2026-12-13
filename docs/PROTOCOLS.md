@@ -6,12 +6,13 @@ What unidrop implements, and what it deliberately leaves to the system.
 
 | Layer | Who does it | Why not here |
 |---|---|---|
-| Taking the Wi-Fi card, monitor mode, channel switching, frame injection | **OWL** (`owl -i wlan0 -c 44 -h awdl0`) | Linux's mac80211 already allows it; re-implementing it is what nekodrop needed on Windows, not here |
-| Wi-Fi Direct groups | **wpa_supplicant** (`wpa_cli p2p_group_add`) | It is the system's P2P implementation and it already knows the driver quirks |
+| AWDL: monitor mode, channel switching, frame injection, `awdl0` | **owly** (`owly radio up`) | Linux's mac80211 already allows it; re-implementing it is what nekodrop needed on Windows, not here |
+| AirDrop discovery and the 8770/8771 plist flow | **owly** (`browse` / `receive` / `send`) | It already runs on real iPhones; a second implementation would be a second thing to keep working |
+| Wi-Fi Direct groups | **wpa_supplicant** today, **NetworkManager** next (see [BACKENDS.md](BACKENDS.md)) | It is the system's P2P implementation and it already knows the driver quirks |
 | Bluetooth LE advertising / GATT | **BlueZ** over D-Bus | Same reason; a private BLE stack would be a second one to debug |
-| mDNS discovery for AirDrop | **this project** | OWL carries the link; nothing above it browses `_airdrop._tcp` |
-| MTA v3 handshake and transfer | **this project** | No Linux implementation exists |
-| LocalSend v2 | **this project** | Simple enough that a dependency-free implementation is less work than packaging one |
+| MTA v3 handshake and transfer | **this project**, until cattysend is drivable | Its daemon speaks gRPC and its CLI speaks JSON on the same socket |
+| LocalSend v2 | **this project** | No headless implementation exists; it is small and dependency-free |
+| 华为分享 | **huawai-share-cast-linux** (adapter pending) | Pure-LAN UDP, already works without a P2P group |
 
 ## LocalSend v2
 
@@ -72,17 +73,27 @@ dialogue for the older v2 flow. Measured on a OnePlus 15T: its `0x3333`
 advertisement is `F94B7F2068EC-r--0-11-9`, which parses to
 `mta11:f94b7f2068ec` / OPPO / phone with the same rules.
 
-## AirDrop (planned)
+## AirDrop (delegated to owly)
 
-OWL (or `owly`, its newer name) already brings up `awdl0` and carries IPv6 to
-Apple devices. What is missing above it is the AirDrop service itself:
+Not implemented here. owly owns `awdl0`, the BLE wake advertisement, mDNS
+`_airdrop._tcp`, and the 8770/8771 plist flow; `protocols/owly.py` drives its
+JSON CLI and translates in both directions:
 
-* mDNS browse and announce of `_airdrop._tcp` on `awdl0`
-* HTTPS on 8771 with the plist `/Discover`, `/Ask`, `/Upload` flow
-* the Bluetooth wake advertisement (BlueZ)
+| owly | here |
+|---|---|
+| `browse` `{"event":"receiver","id","name","address"}` | `Peer` with `detail["airdrop_id"]` |
+| `receive` `{"event":"request","id","sender","items"}` | `Offer` with `token` = the numeric request id |
+| `answer` on stdin `{"id":N,"accept":bool}` | `Protocol.answer(offer, accept)` |
+| `receive` `{"event":"received","paths"}` | `on_received(paths)`, files are already committed by owly |
+| `receive` `{"event":"withdrawn"}` | the pending offer is dropped; a late answer is a logged no-op |
+| `send --to ID -- FILES` | `Protocol.send`, exit status only |
 
-That is a protocol implementation on top of a working link, not a driver, and
-it is why this project can do it at all.
+Two things this project must not do, and does not: answer `request` before the
+user decides (owly's 15 s window is the real deadline, so a late answer is
+refused by owly rather than by us), and treat `send` exiting 0 as delivery.
+The receiver's `received` event is the only proof.
+
+See [BACKENDS.md](BACKENDS.md) for why this is an adapter rather than a port.
 
 ## Interoperability notes
 

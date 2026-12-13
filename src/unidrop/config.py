@@ -17,10 +17,15 @@ class Settings:
     device_name: str = ""
     save_folder: str = ""
     ask: bool = True
-    #: Which protocols to start; a missing one is skipped with a reason.
-    protocols: list[str] = field(default_factory=lambda: ["localsend"])
+    #: Which backends to start; a missing one is skipped with a reason.
+    #: AirDrop is on by default because it costs nothing when owly is absent:
+    #: `available()` says why, the router skips it, the others keep running.
+    protocols: list[str] = field(default_factory=lambda: ["localsend", "airdrop"])
     localsend_port: int = 53317
     mta_enabled: bool = False
+    #: The owly binary to drive, and the interface its radio lease creates.
+    owly_binary: str = "owly"
+    awdl_interface: str = "awdl0"
     #: Relay rules, stored as plain dicts so the file stays readable.
     rules: list[dict] = field(default_factory=list)
     extra: dict = field(default_factory=dict)
